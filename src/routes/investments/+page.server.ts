@@ -11,7 +11,8 @@ import {
 	listHoldings,
 	createHolding,
 	updateHolding,
-	refreshHoldingValue
+	refreshHoldingValue,
+	refreshAllHoldings
 } from '$lib/server/repositories/holdings';
 import { listAccounts, createAccount, updateAccount, deleteAccount } from '$lib/server/repositories/accounts';
 import { listLots, addLotAndRefresh } from '$lib/server/repositories/lots';
@@ -76,20 +77,7 @@ export const load: PageServerLoad = async () => {
 };
 
 export const actions: Actions = {
-	refreshPrices: async () => {
-		const holdings = await listHoldings();
-		const refreshed: { symbol: string; price: number; value: number }[] = [];
-		const errors: { symbol: string; message: string }[] = [];
-		for (const h of holdings) {
-			try {
-				const r = await refreshHoldingValue(h.id);
-				refreshed.push({ symbol: r.symbol, price: r.price, value: r.value });
-			} catch (e) {
-				errors.push({ symbol: h.symbol, message: e instanceof Error ? e.message : String(e) });
-			}
-		}
-		return { refreshed, errors };
-	},
+	refreshPrices: async () => refreshAllHoldings(),
 	createHolding: async ({ request }) => {
 		const form = Object.fromEntries(await request.formData());
 		const parsed = holdingSchema.safeParse({ ...form, categoryId: form.categoryId || null, accountId: form.accountId || null });

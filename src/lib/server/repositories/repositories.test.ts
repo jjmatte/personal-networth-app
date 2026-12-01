@@ -9,7 +9,7 @@ import {
   updateCategory,
   TargetWeightError
 } from './categories';
-import { createHolding, getHolding, refreshHoldingValue } from './holdings';
+import { createHolding, getHolding, refreshHoldingValue, refreshAllHoldings } from './holdings';
 import { listLots, createLot, addLotAndRefresh, removeLotAndRefresh } from './lots';
 import { holdingHistory } from './history';
 import { valueHistory, lot } from '../db/schema';
@@ -36,6 +36,50 @@ describe('repositories', () => {
     expect(priced).toBe(true);
     expect(await listLots(h.id)).toHaveLength(1);
     expect((await getHolding(h.id))!.currentValue).toBe(300);
+  });
+
+  it('refreshAllHoldings looks up each instrument once and prices every holding of it', async () => {
+    const cat = await createCategory({ name: 'US Large Cap', targetWeight: 40, sortOrder: 0 });
+    const a = await createHolding({ symbol: 'VOO', name: 'S&P 500', categoryId: cat.id, currentValue: 0 });
+    const b = await createHolding({ symbol: 'VOO', name: 'S&P 500', categoryId: cat.id, currentValue: 0 });
+    const c = await createHolding({ symbol: 'BTC', name: 'Bitcoin', kind: 'crypto', categoryId: cat.id, currentValue: 0 });
+    await createLot({ holdingId: a.id, tradeDate: new Date('2026-01-01'), shares: 2, pricePerShare: 90 });
+    await createLot({ holdingId: b.id, tradeDate: new Date('2026-01-01'), shares: 3, pricePerShare: 90 });
+    await createLot({ holdingId: c.id, tradeDate: new Date('2026-01-01'), shares: 0.5, pricePerShare: 90 });
+    const urls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      urls.push(url);
+      return { json: async () => ({ price: url.includes('BTC') ? '1000' : '100' }) };
+    }) as unknown as typeof fetch;
+    const { refreshed, errors } = await refreshAllHoldings({ apiKey: 'k', fetchFn });
+    expect(urls).toHaveLength(2);
+    expect(errors).toEqual([]);
+    expect(refreshed.find((r) => r.symbol === 'VOO')).toMatchObject({ price: 100, value: 500, holdings: 2 });
+    expect((await getHolding(a.id))!.currentValue).toBe(200);
+    expect((await getHolding(b.id))!.currentValue).toBe(300);
+    expect((await getHolding(c.id))!.currentValue).toBe(500);
+  });
+
+  it('refreshAllHoldings waits and retries when the API quota is used up', async () => {
+    const cat = await createCategory({ name: 'US Large Cap', targetWeight: 40, sortOrder: 0 });
+    const h = await createHolding({ symbol: 'VOO', name: 'S&P 500', categoryId: cat.id, currentValue: 0 });
+    await createLot({ holdingId: h.id, tradeDate: new Date('2026-01-01'), shares: 2, pricePerShare: 90 });
+    let calls = 0;
+    const fetchFn = (async () => ({
+      json: async () =>
+        ++calls === 1
+          ? { status: 'error', message: 'You have run out of API credits for the current minute.' }
+          : { price: '100' }
+    })) as unknown as typeof fetch;
+    const waits: number[] = [];
+    const { refreshed, errors } = await refreshAllHoldings({
+      apiKey: 'k',
+      fetchFn,
+      sleep: async (ms) => void waits.push(ms)
+    });
+    expect(waits).toHaveLength(1);
+    expect(errors).toEqual([]);
+    expect(refreshed[0]).toMatchObject({ symbol: 'VOO', price: 100, value: 200 });
   });
 
   it('refreshHoldingValue stores the last price for offline reuse', async () => {

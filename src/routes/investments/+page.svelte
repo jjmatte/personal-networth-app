@@ -10,6 +10,7 @@
 	let { data, form } = $props();
 
 	let contribution = $state(0);
+	let refreshing = $state(false);
 	let holdingsDialog: HTMLDialogElement;
 	let categoriesDialog: HTMLDialogElement;
 	let accountsDialog: HTMLDialogElement;
@@ -68,9 +69,13 @@
 		<div class="mb-6 flex items-center gap-6">
 			<div class="text-lg font-medium">Total value: {formatUsd(data.total)}</div>
 			<div class="text-lg font-medium">Overall gain: {formatUsd(data.overallGain)}</div>
-			<form method="POST" action="?/refreshPrices">
-				<button type="submit" class="rounded border px-3 py-1 text-sm hover:bg-gray-50">
-					Refresh prices
+			<form method="POST" action="?/refreshPrices" onsubmit={() => (refreshing = true)}>
+				<button
+					type="submit"
+					disabled={refreshing}
+					class="rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-60"
+				>
+					{refreshing ? 'Refreshing… (may wait a minute for the API)' : 'Refresh prices'}
 				</button>
 			</form>
 			<button
@@ -97,18 +102,22 @@
 		</div>
 
 		{#if form?.refreshed?.length}
-			<p class="mb-4 rounded bg-green-100 p-3 text-green-900">
+			<div class="mb-4 space-y-1 rounded bg-green-100 p-3 text-green-900">
 				{#each form.refreshed as r, i (i)}
-					{r.symbol}: {moneyPrecise.format(r.price)}/share — updated to {formatUsd(r.value)}.
+					<p>
+						{r.symbol}: {moneyPrecise.format(r.price)}/share — updated to {formatUsd(r.value)}{r.holdings > 1
+							? ` across ${r.holdings} accounts`
+							: ''}.
+					</p>
 				{/each}
-			</p>
+			</div>
 		{/if}
 		{#if form?.errors?.length}
-			<p class="mb-4 rounded bg-red-100 p-3 text-red-900">
+			<div class="mb-4 space-y-1 rounded bg-red-100 p-3 text-red-900">
 				{#each form.errors as e, i (i)}
-					{e.symbol}: {e.message}
+					<p>{e.symbol}: {e.message}</p>
 				{/each}
-			</p>
+			</div>
 		{/if}
 
 		{#if data.targetsSum !== 100}
