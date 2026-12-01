@@ -98,14 +98,14 @@
 
 		{#if form?.refreshed?.length}
 			<p class="mb-4 rounded bg-green-100 p-3 text-green-900">
-				{#each form.refreshed as r (r.symbol)}
+				{#each form.refreshed as r, i (i)}
 					{r.symbol}: {moneyPrecise.format(r.price)}/share — updated to {formatUsd(r.value)}.
 				{/each}
 			</p>
 		{/if}
 		{#if form?.errors?.length}
 			<p class="mb-4 rounded bg-red-100 p-3 text-red-900">
-				{#each form.errors as e (e.symbol)}
+				{#each form.errors as e, i (i)}
 					{e.symbol}: {e.message}
 				{/each}
 			</p>
