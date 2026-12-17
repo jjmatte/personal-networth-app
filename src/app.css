@@ -34,6 +34,11 @@
 		font-weight: 600;
 		letter-spacing: -0.01em;
 	}
+	/* Tailwind's preflight zeroes every margin, which strips the browser's
+	   auto-centering of modal dialogs; put it back so they open mid-screen. */
+	dialog:modal {
+		margin: auto;
+	}
 }
 
 @utility tnum {
