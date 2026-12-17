@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** True when APP_PASSWORD is set and the login screen is in force. */
+			authEnabled: boolean;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

@@ -3,7 +3,7 @@
 	import favicon from '$lib/assets/favicon.svg';
 	import { page } from '$app/stores';
 
-	let { children } = $props();
+	let { children, data } = $props();
 
 	const nav = [
 		{ href: '/', label: 'Home' },
@@ -21,6 +21,9 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
+{#if path === '/login'}
+	{@render children()}
+{:else}
 <div class="min-h-screen bg-canvas md:flex">
 	<aside
 		class="bg-ink text-white md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col"
@@ -43,10 +46,18 @@
 				</a>
 			{/each}
 		</nav>
-		<div class="mt-auto hidden px-5 py-4 text-xs text-white/40 md:block">Local data only</div>
+		<div class="mt-auto hidden items-center justify-between px-5 py-4 text-xs text-white/40 md:flex">
+			<span>Local data only</span>
+			{#if data.authEnabled}
+				<form method="POST" action="/logout">
+					<button type="submit" class="hover:text-white/80">Sign out</button>
+				</form>
+			{/if}
+		</div>
 	</aside>
 
 	<div class="min-w-0 flex-1">
 		{@render children()}
 	</div>
 </div>
+{/if}
