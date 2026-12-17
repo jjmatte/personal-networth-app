@@ -19,8 +19,9 @@ test('create an account and assign a holding to it', async ({ page }) => {
 		await dialog.getByLabel('Name').fill('Account Test Fund');
 		await dialog.getByLabel('Account').selectOption({ label: 'My Roth' });
 		await dialog.getByRole('button', { name: 'Add holding' }).click();
-		const row = dialog.locator('div.flex.items-center', { has: page.getByRole('link', { name: 'ACCT1', exact: true }) });
-		await expect(row.getByText('My Roth')).toBeVisible();
+		// The holding shows up inside the (auto-expanded) My Roth account group.
+		const group = dialog.locator('details', { hasText: 'My Roth' });
+		await expect(group.getByRole('link', { name: 'ACCT1', exact: true })).toBeVisible();
 	} finally {
 		// No UI deletes a holding; remove it directly (lots/history cascade). Then delete the account via the UI.
 		const db = new Database('data/e2e.db');

@@ -2,6 +2,7 @@ import { db } from '../db';
 import { lot, holding } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { refreshHoldingValue, getHolding, applyHoldingPrice } from './holdings';
+import { fetchPrice, toQuoteSymbol } from '../pricing';
 
 type PriceOpts = { apiKey?: string; fetchFn?: typeof fetch };
 
@@ -59,4 +60,38 @@ export async function removeLotAndRefresh(id: number, opts?: PriceOpts) {
   await deleteLot(id);
   const priced = existing ? await repriceAfterLotChange(existing.holdingId, opts) : false;
   return { priced };
+}
+
+// Correct a holding's share count to an exact figure. Shares are derived from lots, so
+// this records one adjustment lot for the difference rather than rewriting history.
+// The adjustment is booked at the current price so the correction itself doesn't show
+// up as a gain or loss: live price if available, else the cached last price, else the
+// price implied by the current value. Returns adjusted=false when nothing changed.
+const SHARE_EPSILON = 1e-9;
+
+export async function setHoldingShares(holdingId: number, targetShares: number, opts?: PriceOpts) {
+  const h = await getHolding(holdingId);
+  if (!h) throw new Error('holding not found');
+  const current = (await listLots(holdingId)).reduce((s, l) => s + l.shares, 0);
+  const delta = targetShares - current;
+  if (Math.abs(delta) < SHARE_EPSILON) return { adjusted: false, priced: true };
+
+  let price: number | null = null;
+  let priced = true;
+  try {
+    price = await fetchPrice(toQuoteSymbol(h.symbol, h.kind), opts);
+  } catch {
+    priced = false;
+    price = h.lastPrice ?? (current > 0 && h.currentValue > 0 ? h.currentValue / current : null);
+  }
+
+  await createLot({
+    holdingId,
+    tradeDate: new Date(),
+    shares: delta,
+    pricePerShare: price ?? 0,
+    note: 'Share adjustment'
+  });
+  if (price != null) applyHoldingPrice(holdingId, price);
+  return { adjusted: true, priced };
 }

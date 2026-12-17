@@ -10,6 +10,7 @@
 	let { data, form } = $props();
 
 	let contribution = $state(0);
+	let refreshing = $state(false);
 	let holdingsDialog: HTMLDialogElement;
 	let categoriesDialog: HTMLDialogElement;
 	let accountsDialog: HTMLDialogElement;
@@ -68,9 +69,13 @@
 		<div class="mb-6 flex items-center gap-6">
 			<div class="text-lg font-medium">Total value: {formatUsd(data.total)}</div>
 			<div class="text-lg font-medium">Overall gain: {formatUsd(data.overallGain)}</div>
-			<form method="POST" action="?/refreshPrices">
-				<button type="submit" class="rounded border px-3 py-1 text-sm hover:bg-gray-50">
-					Refresh prices
+			<form method="POST" action="?/refreshPrices" onsubmit={() => (refreshing = true)}>
+				<button
+					type="submit"
+					disabled={refreshing}
+					class="rounded border px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-60"
+				>
+					{refreshing ? 'Refreshing… (may wait a minute for the API)' : 'Refresh prices'}
 				</button>
 			</form>
 			<button
@@ -97,18 +102,22 @@
 		</div>
 
 		{#if form?.refreshed?.length}
-			<p class="mb-4 rounded bg-green-100 p-3 text-green-900">
-				{#each form.refreshed as r (r.symbol)}
-					{r.symbol}: {moneyPrecise.format(r.price)}/share — updated to {formatUsd(r.value)}.
+			<div class="mb-4 space-y-1 rounded bg-green-100 p-3 text-green-900">
+				{#each form.refreshed as r, i (i)}
+					<p>
+						{r.symbol}: {moneyPrecise.format(r.price)}/share — updated to {formatUsd(r.value)}{r.holdings > 1
+							? ` across ${r.holdings} accounts`
+							: ''}.
+					</p>
 				{/each}
-			</p>
+			</div>
 		{/if}
 		{#if form?.errors?.length}
-			<p class="mb-4 rounded bg-red-100 p-3 text-red-900">
-				{#each form.errors as e (e.symbol)}
-					{e.symbol}: {e.message}
+			<div class="mb-4 space-y-1 rounded bg-red-100 p-3 text-red-900">
+				{#each form.errors as e, i (i)}
+					<p>{e.symbol}: {e.message}</p>
 				{/each}
-			</p>
+			</div>
 		{/if}
 
 		{#if data.targetsSum !== 100}
@@ -182,19 +191,57 @@
 		</table>
 
 		<section class="mt-8">
-			<h2 class="mb-2 font-medium">Holdings</h2>
-			<div class="divide-y rounded border">
-				{#each data.holdings as holding (holding.id)}
-					<div class="flex items-center gap-2 p-2">
-						<a class="w-20 text-blue-700 underline" href={`/holdings/${holding.id}`}>
-							{holding.symbol}
-						</a>
-						<span class="flex-1">{holding.name}</span>
-						<span class="w-24">{sharesFmt.format(holding.shares)} sh</span>
-						<span class="w-24">{formatUsd(holding.currentValue)}</span>
-					</div>
-				{/each}
-			</div>
+			<h2 class="mb-2 font-medium">Holding summary</h2>
+			<p class="mb-2 text-sm text-gray-500">Each fund totalled across all accounts.</p>
+			{#if data.summary.length === 0}
+				<p class="text-sm text-gray-500">No holdings yet.</p>
+			{:else}
+				<table class="w-full border-collapse text-left">
+					<thead>
+						<tr class="border-b">
+							<th class="py-1">Symbol</th>
+							<th class="py-1">Name</th>
+							<th class="py-1 text-right">Accounts</th>
+							<th class="py-1 text-right">Total shares</th>
+							<th class="py-1 text-right">Price</th>
+							<th class="py-1 text-right">Total value</th>
+							<th class="py-1 text-right">% of total</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.summary as row (`${row.kind}:${row.symbol}`)}
+							<tr class="border-b">
+								<td class="py-1 font-medium">
+									{#if row.holdingIds.length === 1}
+										<a class="text-blue-700 underline" href={`/holdings/${row.holdingIds[0]}`}>
+											{row.symbol}
+										</a>
+									{:else}
+										{row.symbol}
+									{/if}
+								</td>
+								<td class="py-1">{row.name}</td>
+								<td class="py-1 text-right">{row.accounts}</td>
+								<td class="py-1 text-right">{sharesFmt.format(row.shares)}</td>
+								<td class="py-1 text-right">
+									{row.pricePerShare == null ? '—' : moneyPrecise.format(row.pricePerShare)}
+								</td>
+								<td class="py-1 text-right">{formatUsd(row.value)}</td>
+								<td class="py-1 text-right">
+									{data.total > 0 ? ((row.value / data.total) * 100).toFixed(1) : '0.0'}%
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+					<tfoot>
+						<tr class="font-medium">
+							<td class="py-1" colspan="5">Total</td>
+							<td class="py-1 text-right">{formatUsd(data.total)}</td>
+							<td class="py-1 text-right">{data.total > 0 ? '100.0%' : '0.0%'}</td>
+						</tr>
+					</tfoot>
+				</table>
+			{/if}
 		</section>
 	</div>
 
@@ -211,7 +258,7 @@
 
 	<dialog
 		bind:this={holdingsDialog}
-		class="w-full max-w-2xl rounded-lg p-0 backdrop:bg-black/40"
+		class="w-full max-w-4xl rounded-lg p-0 backdrop:bg-black/40"
 	>
 		<div class="max-h-[85vh] overflow-auto p-6">
 			<div class="mb-4 flex items-center justify-between">
