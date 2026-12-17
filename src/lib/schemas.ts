@@ -31,6 +31,10 @@ export const lotSchema = z.object({
   fee: dollars.optional(),
   note: z.string().optional()
 });
+export const setSharesSchema = z.object({
+  id: z.coerce.number().int(),
+  shares: z.coerce.number().finite().nonnegative()
+});
 
 export const netWorthItemSchema = z.object({
   side: z.enum(['asset', 'liability']),

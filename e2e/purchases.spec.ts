@@ -12,7 +12,7 @@ test('record a purchase; value is derived from the live price', async ({ page })
 
 	// The purchase auto-refreshed the price (stub $100), so value = 10 x $100.
 	await page.goto('/investments');
-	const row = page.getByRole('link', { name: 'AAPL', exact: true }).locator('xpath=..');
+	const row = page.locator('tr', { has: page.getByRole('link', { name: 'AAPL', exact: true }) });
 	await expect(row).toContainText('$1,000');
-	await expect(row).toContainText('10 sh');
+	await expect(row.getByRole('cell', { name: '10', exact: true })).toBeVisible();
 });

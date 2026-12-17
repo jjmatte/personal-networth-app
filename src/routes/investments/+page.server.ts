@@ -15,11 +15,12 @@ import {
 	refreshAllHoldings
 } from '$lib/server/repositories/holdings';
 import { listAccounts, createAccount, updateAccount, deleteAccount } from '$lib/server/repositories/accounts';
-import { listLots, addLotAndRefresh } from '$lib/server/repositories/lots';
+import { listLots, addLotAndRefresh, setHoldingShares } from '$lib/server/repositories/lots';
+import { summarizeHoldings } from '$lib/finance/holding-summary';
 import { holdingHistory } from '$lib/server/repositories/history';
 import { allocation, targetsSum, mostUnderweight } from '$lib/finance/allocation';
 import { totalValue, overallGain, totalShares } from '$lib/finance/gains';
-import { holdingSchema, categorySchema, accountSchema, lotSchema } from '$lib/schemas';
+import { holdingSchema, categorySchema, accountSchema, lotSchema, setSharesSchema } from '$lib/schemas';
 import type { Lot } from '$lib/finance/types';
 
 export const load: PageServerLoad = async () => {
@@ -51,6 +52,17 @@ export const load: PageServerLoad = async () => {
 		points: historyByHolding[i].map((p) => ({ t: p.recordedAt, value: p.value }))
 	}));
 
+	const holdingRows = holdings.map((h) => ({
+		id: h.id,
+		symbol: h.symbol,
+		name: h.name,
+		kind: h.kind,
+		categoryId: h.categoryId,
+		accountId: h.accountId,
+		currentValue: h.currentValue,
+		shares: sharesByHolding.get(h.id) ?? 0
+	}));
+
 	const rows = allocation(cats, forAlloc);
 	const recommended = mostUnderweight(rows);
 
@@ -59,16 +71,8 @@ export const load: PageServerLoad = async () => {
 		series,
 		categories,
 		accounts,
-		holdings: holdings.map((h) => ({
-			id: h.id,
-			symbol: h.symbol,
-			name: h.name,
-			kind: h.kind,
-			categoryId: h.categoryId,
-			accountId: h.accountId,
-			currentValue: h.currentValue,
-			shares: sharesByHolding.get(h.id) ?? 0
-		})),
+		holdings: holdingRows,
+		summary: summarizeHoldings(holdingRows),
 		recommended: recommended && { categoryId: recommended.categoryId, name: recommended.name },
 		total: totalValue(holdings),
 		overallGain: overallGain(holdingInputs),
@@ -93,6 +97,12 @@ export const actions: Actions = {
 		if (!parsed.success) return fail(400, { holdingError: 'Invalid holding' });
 		await updateHolding(Number(form.id), parsed.data);
 		return { success: true };
+	},
+	setShares: async ({ request }) => {
+		const parsed = setSharesSchema.safeParse(Object.fromEntries(await request.formData()));
+		if (!parsed.success) return fail(400, { holdingError: 'Shares must be a number of 0 or more' });
+		const { priced } = await setHoldingShares(parsed.data.id, parsed.data.shares);
+		return { success: true, priceWarning: !priced };
 	},
 	refreshHolding: async ({ request }) => {
 		const form = Object.fromEntries(await request.formData());
